@@ -516,6 +516,12 @@ int main() {
       check::require(psnr(synth.data(), def_back.frames.data(), synth.size()) > 35.0,
                      "default crf=16 PSNR too low");
       check::require(def_back.audio.empty(), "clip written without sound must have no audio track");
+      const engine::Clip half = engine::read_clip(def_mp4, 0, def_back.fps / 2);
+      constexpr std::size_t rgb = sw * sh * 3;
+      check::require(half.count == 2 && half.frames.size() == 2 * rgb &&
+                         std::equal(half.frames.begin(), half.frames.begin() + rgb, def_back.frames.begin()) &&
+                         std::equal(half.frames.begin() + rgb, half.frames.end(), def_back.frames.begin() + 2 * rgb),
+                     "half-rate read must keep source frames 0 and 2");
 
       const fs::path fast_mp4 = dir / "x264-veryfast.mp4";
       engine::write_clip(sout, fast_mp4, {16, "yuv420p", "libx264", "veryfast"});

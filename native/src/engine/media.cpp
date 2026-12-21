@@ -322,14 +322,19 @@ Clip read_clip(const fs::path& video, int max_frames, double target_fps) {
   } else {
     std::vector<int> picked = pick_frames(source_frames, info.fps, eff_fps);
     if (max_frames > 0 && int(picked.size()) > max_frames) picked.resize(static_cast<std::size_t>(max_frames));
-    bool is_identity = int(picked.size()) == source_frames;
-    for (int k = 0; is_identity && k < source_frames; ++k)
-      if (picked[k] != k) is_identity = false;
-    if (is_identity) {
+    const std::size_t frame_bytes = os::checked_rgb_bytes(1, clip.height, clip.width);
+    bool can_compact_in_place = true;
+    for (std::size_t k = 0; can_compact_in_place && k < picked.size(); ++k)
+      can_compact_in_place = std::size_t(picked[k]) >= k;
+    if (can_compact_in_place) {
+      for (std::size_t k = 0; k < picked.size(); ++k) {
+        const std::size_t from = std::size_t(picked[k]);
+        if (from != k) std::memcpy(source.data() + k * frame_bytes, source.data() + from * frame_bytes, frame_bytes);
+      }
+      source.resize(picked.size() * frame_bytes);
       clip.frames = std::move(source);
-      clip.count = source_frames;
+      clip.count = int(picked.size());
     } else {
-      const std::size_t frame_bytes = os::checked_rgb_bytes(1, clip.height, clip.width);
       const std::size_t resampled_bytes =
           picked.empty() ? 0u : os::checked_rgb_bytes(int(picked.size()), clip.height, clip.width);
       os::require_host_ram(resampled_bytes, "read_clip resampled frames");
