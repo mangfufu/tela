@@ -706,12 +706,14 @@ LoadedRefs load_refs(const RefBundle& refs, int max_clip_frames, double clip_tar
   LoadedRefs out;
   for (const SheetRef& s : refs.sheets) out.sheets.push_back(engine::read_picture(s.path, next_bytes()));
   out.sheet_views = make_sheet_views(out.sheets, refs.sheets);
-  if (refs.guides.size() <= 1) {
+  const auto guides = reserved_rgb.subspan(index);
+  const bool unknown_size = std::find(guides.begin(), guides.end(), 0) != guides.end();
+  if (refs.guides.size() <= 1 || unknown_size) {
     for (const GuideRef& g : refs.guides)
       out.clips.push_back(engine::read_clip(g.path, max_clip_frames, clip_target_fps, next_bytes()));
   } else {
     std::size_t guide_bytes = 0;
-    for (auto bytes : reserved_rgb.subspan(index)) guide_bytes = checked::add(guide_bytes, bytes);
+    for (auto bytes : guides) guide_bytes = checked::add(guide_bytes, bytes);
     gpu::require_host_memory(guide_bytes, "parallel video references", guide_bytes);
     std::vector<std::future<engine::Clip>> futs;
     for (const GuideRef& g : refs.guides)

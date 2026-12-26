@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <locale>
 #include <memory>
 #include <mutex>
@@ -182,8 +183,8 @@ std::size_t estimate_refs_host_bytes(const RefBundle& refs, int frames, double c
     try {
       const engine::ClipProbe p = engine::probe_clip(g.path);
       const auto bounds = engine::clip_read_bounds(p, max_clip, clip_target_fps);
-      const auto frames_to_read = max_clip > 0 ? bounds.expected : std::clamp<std::int64_t>(bounds.expected, 1, 4096);
-      reserved_rgb.back() = os::checked_rgb_bytes(static_cast<int>(frames_to_read), p.height, p.width);
+      if (bounds.expected <= 0 || bounds.expected > std::numeric_limits<int>::max()) continue;
+      reserved_rgb.back() = os::checked_rgb_bytes(static_cast<int>(bounds.expected), p.height, p.width);
       total = vram::sat_add(total, reserved_rgb.back());
     } catch (...) {}
   }
