@@ -130,10 +130,6 @@ bool supported(attn::Path path, const Facts& facts) {
   return true;
 }
 
-void require_host_memory(std::size_t need_bytes, std::string_view label) {
-  require_host_memory(need_bytes, label, 0);
-}
-
 void require_host_memory(std::size_t need_bytes, std::string_view label, std::size_t reserved_bytes) {
   if (need_bytes == 0) return;
   cuda::refresh_host_memory();

@@ -345,19 +345,22 @@ void check_file(const fs::path& file, const char* what) {
   if (!fs::exists(file)) throw std::runtime_error(std::string(what) + " not found: " + parse::utf8_from_path(file));
 }
 
-Clip read_clip(const fs::path& video, int max_frames, double target_fps) {
-  return read_reserved_clip(video, max_frames, target_fps, 0);
+ClipReadBounds clip_read_bounds(const ClipProbe& info, int max_frames, double target_fps) {
+  if (max_frames <= 0) return {0, info.nb_frames};
+  int limit = max_frames;
+  if (target_fps > 0.0) {
+    const double scaled = std::ceil(max_frames * info.fps / target_fps) + 2.0;
+    limit = static_cast<int>(std::min(scaled, double(std::numeric_limits<int>::max())));
+  }
+  return {limit, info.nb_frames > 0 ? std::min<std::int64_t>(info.nb_frames, limit) : limit};
 }
 
-Clip read_reserved_clip(const fs::path& video, int max_frames, double target_fps, std::size_t reserved_bytes) {
+Clip read_clip(const fs::path& video, int max_frames, double target_fps, std::size_t reserved_bytes) {
   if (!std::isfinite(target_fps) || target_fps < 0.0) fail("target_fps must be finite and non-negative");
   const ClipProbe info = probe_clip_stream(video);
   const bool keep_native_fps = (target_fps == 0.0);
   const double eff_fps = keep_native_fps ? info.fps : target_fps;
-  const int src_limit =
-      max_frames > 0 ? (keep_native_fps ? max_frames : int(std::ceil(max_frames * info.fps / eff_fps)) + 2) : 0;
-  std::int64_t expected_src = info.nb_frames;
-  if (src_limit > 0) expected_src = expected_src > 0 ? std::min<std::int64_t>(expected_src, src_limit) : src_limit;
+  const auto [src_limit, expected_src] = clip_read_bounds(info, max_frames, target_fps);
   if (expected_src > 0 && expected_src <= std::numeric_limits<int>::max()) {
     gpu::require_host_memory(os::checked_rgb_bytes(static_cast<int>(expected_src), info.height, info.width),
                              "read_clip(" + parse::utf8_from_path(video.filename()) + ")", reserved_bytes);
@@ -403,9 +406,7 @@ Clip read_reserved_clip(const fs::path& video, int max_frames, double target_fps
   return clip;
 }
 
-Picture read_picture(const fs::path& image) { return read_reserved_picture(image, 0); }
-
-Picture read_reserved_picture(const fs::path& image, std::size_t reserved_bytes) {
+Picture read_picture(const fs::path& image, std::size_t reserved_bytes) {
   Picture picture;
   std::tie(picture.width, picture.height) = probe_size(image);
   int count = 0;

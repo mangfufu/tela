@@ -107,6 +107,13 @@ struct InRenderReset {
 };
 
 void test_request_ref_admission() {
+  engine::ClipProbe info{};
+  info.fps = 60;
+  require(engine::clip_read_bounds(info, 12, 24).expected == 32, "reserve both extra source frames");
+  info.nb_frames = 10;
+  require(engine::clip_read_bounds(info, 12, 24).expected == 10, "do not scale a known short clip twice");
+  require(engine::clip_read_bounds(info, 8, 0).expected == 8, "native FPS preserves the source limit");
+
   const TempDir tmp("tela_request_refs");
   const auto image = tmp.path() / "source.png";
   const auto video = tmp.path() / "guide.mp4";

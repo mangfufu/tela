@@ -109,6 +109,15 @@ void test_backed_host_allocation() {
   live.limits.front().account.pending_owned_bytes = 1;
   require(!error_of([&] { check_fit(bytes, rss, mem.available_bytes); }).empty(),
           "pending grants still count against the cap");
+
+  const std::size_t guide = 320 * MiB;
+  const std::size_t base = usable - 2 * guide + 1;
+  auto pair = gpu::make_host_snapshot(mem, cap);
+  for (auto& limit : pair.limits) limit.account.owned_bytes = 2 * guide;
+  gpu::verify_host_fit(guide, "one guide", mem, cap, &pair, std::nullopt, base, guide);
+  require(!error_of([&] {
+    gpu::verify_host_fit(2 * guide, "both guides", mem, cap, &pair, std::nullopt, base, 2 * guide);
+  }).empty(), "parallel guides must fit together before either decoder updates RSS");
 }
 
 void test_ram_budget_and_streaming_differential() {
