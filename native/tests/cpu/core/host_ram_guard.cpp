@@ -87,6 +87,30 @@ void test_headroom_and_synthetic_commit_cap() {
           "formatted headroom must use max(owned, observed), expected '" + over_double + "' in: " + over);
 }
 
+void test_backed_host_allocation() {
+  constexpr std::size_t MiB = std::size_t(1) << 20;
+  constexpr std::size_t bytes = 480 * MiB;
+  const os::HostMemInfo mem{8192 * MiB, 4096 * MiB, 4096 * MiB, 0};
+  const std::size_t cap = 1024 * MiB;
+  const std::size_t usable = cap - os::host_reserve_bytes(cap);
+  auto live = gpu::make_host_snapshot(mem, cap, mem.available_bytes);
+  for (auto& limit : live.limits) limit.account.owned_bytes = usable;
+  auto check_fit = [&](std::size_t reserved, std::size_t rss, std::size_t available) {
+    gpu::verify_host_fit(bytes, "reference", mem, cap, &live, available, rss, reserved);
+  };
+  const std::size_t rss = usable - bytes;
+  check_fit(bytes, rss, mem.available_bytes);
+  require(!error_of([&] { check_fit(bytes - 1, rss, mem.available_bytes); }).empty(),
+          "cannot use a different reference's reservation");
+  require(!error_of([&] { check_fit(bytes, rss + 1, mem.available_bytes); }).empty(),
+          "reservation cannot hide process RSS");
+  require(!error_of([&] { check_fit(bytes, rss, bytes - 1); }).empty(),
+          "reservation cannot increase physical cgroup headroom");
+  live.limits.front().account.pending_owned_bytes = 1;
+  require(!error_of([&] { check_fit(bytes, rss, mem.available_bytes); }).empty(),
+          "pending grants still count against the cap");
+}
+
 void test_ram_budget_and_streaming_differential() {
   check::ScratchDir scratch("host_ram_guard");
   constexpr int w = 128, h = 128, frames = 20;
@@ -131,6 +155,7 @@ int main() {
   return check::run("host_ram_guard", [] {
     test_checked_rgb_bytes_and_overflow();
     test_headroom_and_synthetic_commit_cap();
+    test_backed_host_allocation();
     test_ram_budget_and_streaming_differential();
   });
 }

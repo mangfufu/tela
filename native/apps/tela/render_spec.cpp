@@ -695,18 +695,23 @@ std::string prompt_refs_value(const RefBundle& refs) {
   return out.empty() ? std::string("none") : out;
 }
 
-LoadedRefs load_refs(const RefBundle& refs, int max_clip_frames, double clip_target_fps) {
+static LoadedRefs load_refs_impl(const RefBundle& refs, int max_clip_frames, double clip_target_fps,
+                                 std::span<const std::size_t> reserved_rgb) {
+  if (!reserved_rgb.empty() && reserved_rgb.size() != refs.sheets.size() + refs.guides.size())
+    throw std::logic_error("reference reservation count mismatch");
+  std::size_t index = 0;
+  auto next_bytes = [&]() -> std::size_t { return reserved_rgb.empty() ? 0 : reserved_rgb[index++]; };
   LoadedRefs out;
-  for (const SheetRef& s : refs.sheets) out.sheets.push_back(engine::read_picture(s.path));
+  for (const SheetRef& s : refs.sheets) out.sheets.push_back(engine::read_reserved_picture(s.path, next_bytes()));
   out.sheet_views = make_sheet_views(out.sheets, refs.sheets);
   if (refs.guides.size() <= 1) {
     for (const GuideRef& g : refs.guides)
-      out.clips.push_back(engine::read_clip(g.path, max_clip_frames, clip_target_fps));
+      out.clips.push_back(engine::read_reserved_clip(g.path, max_clip_frames, clip_target_fps, next_bytes()));
   } else {
     std::vector<std::future<engine::Clip>> futs;
     for (const GuideRef& g : refs.guides)
-      futs.push_back(std::async(std::launch::async, [p = g.path, max_clip_frames, clip_target_fps] {
-        return engine::read_clip(p, max_clip_frames, clip_target_fps);
+      futs.push_back(std::async(std::launch::async, [p = g.path, max_clip_frames, clip_target_fps, bytes = next_bytes()] {
+        return engine::read_reserved_clip(p, max_clip_frames, clip_target_fps, bytes);
       }));
     for (auto& f : futs) out.clips.push_back(f.get());
   }
@@ -716,8 +721,13 @@ LoadedRefs load_refs(const RefBundle& refs, int max_clip_frames, double clip_tar
   return out;
 }
 
-LoadedRefs load_render_refs(const RefBundle& refs, int frames, double clip_target_fps) {
-  try { return load_refs(refs, frames > 0 ? frames + 32 : 0, clip_target_fps); }
+LoadedRefs load_refs(const RefBundle& refs, int max_clip_frames, double clip_target_fps) {
+  return load_refs_impl(refs, max_clip_frames, clip_target_fps, {});
+}
+
+LoadedRefs load_render_refs(const RefBundle& refs, int frames, double clip_target_fps,
+                            std::span<const std::size_t> reserved_rgb) {
+  try { return load_refs_impl(refs, frames > 0 ? frames + 32 : 0, clip_target_fps, reserved_rgb); }
   catch (const BadRequest&) { throw; }
   catch (const std::exception& e) { throw BadRequest(e.what(), "refs"); }
 }

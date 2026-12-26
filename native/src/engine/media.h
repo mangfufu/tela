@@ -329,6 +329,8 @@ Clip read_clip(const std::filesystem::path& video, int max_frames = 0, double ta
 // ffprobe fields, no decode
 ClipProbe probe_clip(const std::filesystem::path& file);
 Picture read_picture(const std::filesystem::path& image);
+Clip read_reserved_clip(const std::filesystem::path& video, int max_frames, double target_fps, std::size_t reserved_bytes);
+Picture read_reserved_picture(const std::filesystem::path& image, std::size_t reserved_bytes);
 Pcm read_pcm(const std::filesystem::path& file);
 ControlFrames fit_control_frames(const std::uint8_t* src_rgb, int src_frames, int src_w, int src_h,
                                  int target_frames, int target_w, int target_h);
